@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HUSH // G0234</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud-bar">
+      <div class="hud-title">HUSH <span class="tag">G0234</span></div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="label">NOISE</span>
+          <div class="meter-track">
+            <div id="noiseFill" class="meter-fill"></div>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="label">KEYS</span>
+          <span id="keysCount" class="value">0 / 3</span>
+        </div>
+        <div class="stat">
+          <span class="label">STATE</span>
+          <span id="threatState" class="value calm">DORMANT</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="900" height="560"></canvas>
+
+      <div id="overlay" class="overlay visible">
+        <div class="panel">
+          <h1 id="overlayTitle">HUSH</h1>
+          <p id="overlayDesc">
+            It cannot see you, but it hears every step. Collect all 3 keys and reach the exit door without making too much noise.
+          </p>
+          <ul class="controls-list">
+            <li><kbd>WASD</kbd> / <kbd>Arrows</kbd> — Move</li>
+            <li><kbd>Shift</kbd> — Tiptoe (silent, slower)</li>
+            <li>Avoid creaky floorboards &amp; glass shards</li>
+          </ul>
+          <button id="startBtn" type="button">START GAME</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

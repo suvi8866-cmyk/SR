@@ -1,0 +1,364 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayDesc = document.getElementById("overlayDesc");
+  const startBtn = document.getElementById("startBtn");
+  const noiseFill = document.getElementById("noiseFill");
+  const keysCountEl = document.getElementById("keysCount");
+  const threatStateEl = document.getElementById("threatState");
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const keysPressed = new Set();
+  let gameState = "menu"; // menu | playing | won | lost
+  let lastTime = 0;
+
+  // Level geometry: walls, creaky floor zones, glass shards, keys, exit door
+  const walls = [
+    { x: 160, y: 90, w: 28, h: 210 },
+    { x: 160, y: 370, w: 28, h: 110 },
+    { x: 350, y: 0, w: 28, h: 180 },
+    { x: 350, y: 260, w: 28, h: 210 },
+    { x: 540, y: 120, w: 28, h: 310 },
+    { x: 710, y: 0, w: 28, h: 220 },
+    { x: 710, y: 310, w: 28, h: 170 }
+  ];
+
+  const hazards = [
+    { x: 220, y: 220, w: 95, h: 65, type: "creak" },
+    { x: 410, y: 110, w: 90, h: 75, type: "glass" },
+    { x: 420, y: 370, w: 95, h: 75, type: "creak" },
+    { x: 605, y: 230, w: 80, h: 90, type: "glass" }
+  ];
+
+  const exitDoor = { x: 848, y: 245, w: 32, h: 70 };
+
+  let player;
+  let monster;
+  let collectibles;
+  let ripples;
+  let noiseLevel;
+  let stepCooldown;
+
+  function resetGame() {
+    player = {
+      x: 65,
+      y: H / 2,
+      r: 13,
+      walkSpeed: 155,
+      sneakSpeed: 78,
+      keys: 0
+    };
+
+    monster = {
+      x: 640,
+      y: 120,
+      r: 18,
+      speed: 75,
+      chaseSpeed: 168,
+      state: "DORMANT", // DORMANT | ALERT | HUNTING
+      targetX: 640,
+      targetY: 120,
+      alertTimer: 0,
+      patrolAngle: 0
+    };
+
+    collectibles = [
+      { x: 270, y: 80, r: 9, taken: false },
+      { x: 460, y: 490, r: 9, taken: false },
+      { x: 640, y: 465, r: 9, taken: false }
+    ];
+
+    ripples = [];
+    noiseLevel = 0;
+    stepCooldown = 0;
+    updateHud();
+  }
+
+  function spawnRipple(x, y, maxR, color) {
+    ripples.push({ x, y, r: 6, maxR, alpha: 0.85, color });
+  }
+
+  function circleRectCollide(cx, cy, cr, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy < cr * cr;
+  }
+
+  function moveEntityWithWalls(ent, dx, dy) {
+    ent.x = Math.max(ent.r, Math.min(W - ent.r, ent.x + dx));
+    for (const w of walls) {
+      if (circleRectCollide(ent.x, ent.y, ent.r, w)) {
+        ent.x -= dx;
+        break;
+      }
+    }
+
+    ent.y = Math.max(ent.r, Math.min(H - ent.r, ent.y + dy));
+    for (const w of walls) {
+      if (circleRectCollide(ent.x, ent.y, ent.r, w)) {
+        ent.y -= dy;
+        break;
+      }
+    }
+  }
+
+  function updateHud() {
+    noiseFill.style.width = `${Math.min(100, Math.round(noiseLevel))}%`;
+    keysCountEl.textContent = `${player.keys} / 3`;
+    threatStateEl.textContent = monster.state;
+    threatStateEl.className = "value " + (
+      monster.state === "HUNTING" ? "hunt" :
+      monster.state === "ALERT" ? "alert" : "calm"
+    );
+  }
+
+  function showOverlay(title, desc, btnText) {
+    overlayTitle.textContent = title;
+    overlayDesc.textContent = desc;
+    startBtn.textContent = btnText;
+    overlay.classList.add("visible");
+  }
+
+  function startGame() {
+    resetGame();
+    gameState = "playing";
+    overlay.classList.remove("visible");
+  }
+
+  function update(dt) {
+    if (gameState !== "playing") return;
+
+    let ix = 0;
+    let iy = 0;
+    if (keysPressed.has("KeyW") || keysPressed.has("ArrowUp")) iy -= 1;
+    if (keysPressed.has("KeyS") || keysPressed.has("ArrowDown")) iy += 1;
+    if (keysPressed.has("KeyA") || keysPressed.has("ArrowLeft")) ix -= 1;
+    if (keysPressed.has("KeyD") || keysPressed.has("ArrowRight")) ix += 1;
+
+    const moving = ix !== 0 || iy !== 0;
+    const sneaking = keysPressed.has("ShiftLeft") || keysPressed.has("ShiftRight");
+
+    if (moving) {
+      const len = Math.hypot(ix, iy);
+      ix /= len;
+      iy /= len;
+      const speed = sneaking ? player.sneakSpeed : player.walkSpeed;
+      moveEntityWithWalls(player, ix * speed * dt, iy * speed * dt);
+
+      // Check floor hazards
+      let inHazard = null;
+      for (const h of hazards) {
+        if (
+          player.x > h.x && player.x < h.x + h.w &&
+          player.y > h.y && player.y < h.y + h.h
+        ) {
+          inHazard = h;
+          break;
+        }
+      }
+
+      stepCooldown -= dt;
+      if (stepCooldown <= 0) {
+        if (inHazard) {
+          const boost = sneaking ? 18 : 42;
+          noiseLevel = Math.min(100, noiseLevel + boost);
+          spawnRipple(player.x, player.y, sneaking ? 75 : 175, inHazard.type === "glass" ? "#f4a261" : "#e76f51");
+          stepCooldown = sneaking ? 0.36 : 0.22;
+        } else if (!sneaking) {
+          noiseLevel = Math.min(100, noiseLevel + 16);
+          spawnRipple(player.x, player.y, 95, "#7dd3fc");
+          stepCooldown = 0.26;
+        } else {
+          noiseLevel = Math.min(100, noiseLevel + 2);
+          stepCooldown = 0.4;
+        }
+      }
+    }
+
+    // Natural noise decay
+    noiseLevel = Math.max(0, noiseLevel - 24 * dt);
+
+    // Collect keys
+    for (const k of collectibles) {
+      if (!k.taken && Math.hypot(player.x - k.x, player.y - k.y) < player.r + k.r + 4) {
+        k.taken = true;
+        player.keys += 1;
+        noiseLevel = Math.min(100, noiseLevel + 12);
+        spawnRipple(k.x, k.y, 85, "#fde047");
+      }
+    }
+
+    // Check exit door
+    if (player.keys >= 3 && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
+      gameState = "won";
+      showOverlay("ESCAPED", "You slipped past the listener into the night.", "PLAY AGAIN");
+      updateHud();
+      return;
+    }
+
+    // Monster hearing & AI
+    const distToPlayer = Math.hypot(player.x - monster.x, player.y - monster.y);
+    const hearingRadius = 90 + noiseLevel * 3.6;
+
+    if (noiseLevel >= 65 || (noiseLevel >= 22 && distToPlayer < hearingRadius)) {
+      monster.state = "HUNTING";
+      monster.targetX = player.x;
+      monster.targetY = player.y;
+      monster.alertTimer = 2.8;
+    } else if (monster.alertTimer > 0) {
+      monster.alertTimer -= dt;
+      if (monster.alertTimer <= 0) {
+        monster.state = "DORMANT";
+      } else if (monster.state === "HUNTING" && noiseLevel < 20) {
+        monster.state = "ALERT";
+      }
+    }
+
+    if (monster.state === "HUNTING" || monster.state === "ALERT") {
+      const dx = monster.targetX - monster.x;
+      const dy = monster.targetY - monster.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 4) {
+        const spd = monster.state === "HUNTING" ? monster.chaseSpeed : monster.speed * 1.25;
+        moveEntityWithWalls(monster, (dx / d) * spd * dt, (dy / d) * spd * dt);
+      }
+    } else {
+      monster.patrolAngle += dt * 0.7;
+      const px = Math.cos(monster.patrolAngle) * monster.speed * 0.55 * dt;
+      const py = Math.sin(monster.patrolAngle * 0.8) * monster.speed * 0.55 * dt;
+      moveEntityWithWalls(monster, px, py);
+    }
+
+    // Catch player
+    if (Math.hypot(player.x - monster.x, player.y - monster.y) < player.r + monster.r - 2) {
+      gameState = "lost";
+      showOverlay("CAUGHT", "It heard your footsteps in the dark.", "TRY AGAIN");
+    }
+
+    // Update ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += 140 * dt;
+      rp.alpha -= 0.9 * dt;
+      if (rp.alpha <= 0 || rp.r >= rp.maxR) {
+        ripples.splice(i, 1);
+      }
+    }
+
+    updateHud();
+  }
+
+  function draw() {
+    ctx.fillStyle = "#06080d";
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle floor grid
+    ctx.strokeStyle = "#0f141f";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Floor hazards
+    for (const h of hazards) {
+      ctx.fillStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.16)" : "rgba(180, 100, 60, 0.18)";
+      ctx.fillRect(h.x, h.y, h.w, h.h);
+      ctx.strokeStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.45)" : "rgba(180, 100, 60, 0.45)";
+      ctx.strokeRect(h.x, h.y, h.w, h.h);
+    }
+
+    // Exit door
+    ctx.fillStyle = player.keys >= 3 ? "#22c55e" : "#334155";
+    ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
+
+    // Walls
+    ctx.fillStyle = "#1b2232";
+    ctx.strokeStyle = "#2d374e";
+    for (const w of walls) {
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Sound ripples
+    for (const rp of ripples) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rp.alpha);
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Keys
+    for (const k of collectibles) {
+      if (k.taken) continue;
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(k.x, k.y, k.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Monster
+    ctx.fillStyle = monster.state === "HUNTING" ? "#ef4444" : monster.state === "ALERT" ? "#f59e0b" : "#7f1d1d";
+    ctx.beginPath();
+    ctx.arc(monster.x, monster.y, monster.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Player
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Darkness vignette centered on player
+    const grad = ctx.createRadialGradient(player.x, player.y, 70, player.x, player.y, 330);
+    grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+    grad.addColorStop(1, "rgba(2, 3, 6, 0.92)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    keysPressed.add(e.code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keysPressed.delete(e.code);
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  resetGame();
+  requestAnimationFrame(loop);
+})();
