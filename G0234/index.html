@@ -29,7 +29,7 @@
     </header>
 
     <main class="stage-wrap">
-      <canvas id="gameCanvas" width="900" height="560"></canvas>
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
 
       <div id="overlay" class="overlay visible">
         <div class="panel">
@@ -46,6 +46,15 @@
         </div>
       </div>
     </main>
+
+    <footer class="footer-bar">
+      <div class="instructions">
+        <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+        <span><kbd>Shift</kbd> Tiptoe</span>
+        <span>Avoid creaks &amp; glass</span>
+      </div>
+      <button id="retryBtn" type="button">RETRY</button>
+    </footer>
   </div>
 
   <script src="game.js"></script>

@@ -6,12 +6,26 @@
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayDesc = document.getElementById("overlayDesc");
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const noiseFill = document.getElementById("noiseFill");
   const keysCountEl = document.getElementById("keysCount");
   const threatStateEl = document.getElementById("threatState");
 
   const W = canvas.width;
   const H = canvas.height;
+
+  const pointer = { x: W / 2, y: H / 2, active: false };
+
+  function mapPointerToCanvas(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return { x: 0, y: 0 };
+    }
+    return {
+      x: ((clientX - rect.left) / rect.width) * W,
+      y: ((clientY - rect.top) / rect.height) * H
+    };
+  }
 
   const keysPressed = new Set();
   let gameState = "menu"; // menu | playing | won | lost
@@ -357,7 +371,19 @@
     keysPressed.delete(e.code);
   });
 
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = mapPointerToCanvas(e.clientX, e.clientY);
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    pointer.active = true;
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    pointer.active = false;
+  });
+
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
 
   resetGame();
   requestAnimationFrame(loop);
