@@ -9,6 +9,7 @@
   const retryBtn = document.getElementById("retryBtn");
   const noiseFill = document.getElementById("noiseFill");
   const keysCountEl = document.getElementById("keysCount");
+  const elapsedTimeEl = document.getElementById("elapsedTime");
   const threatStateEl = document.getElementById("threatState");
 
   const W = canvas.width;
@@ -73,6 +74,7 @@
   let noiseLevel;
   let stepCooldown;
   let firstInteractionDone;
+  let elapsedTime;
 
   function resetGame() {
     player = {
@@ -120,6 +122,7 @@
     noiseLevel = 0;
     stepCooldown = 0;
     firstInteractionDone = false;
+    elapsedTime = 0;
     updateHud();
   }
 
@@ -168,6 +171,7 @@
   function updateHud() {
     noiseFill.style.width = `${Math.min(100, Math.round(noiseLevel))}%`;
     keysCountEl.textContent = `${player.keys} / 3`;
+    elapsedTimeEl.textContent = `${elapsedTime.toFixed(1)}s`;
     threatStateEl.textContent = monster.state;
     threatStateEl.className = "value " + (
       monster.state === "HUNTING" ? "hunt" :
@@ -190,6 +194,8 @@
 
   function update(dt) {
     if (gameState !== "playing") return;
+
+    elapsedTime += dt;
 
     let ix = 0;
     let iy = 0;
