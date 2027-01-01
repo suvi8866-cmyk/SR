@@ -476,7 +476,23 @@
       ctx.fillText("Hold SHIFT to tiptoe & grab key", firstKey.x, firstKey.y - 26);
     }
 
-    // Monster
+    // Monster + on-screen hearing feedback
+    if (monster.state === "HUNTING" || monster.state === "ALERT") {
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = monster.state === "HUNTING" ? "rgba(239, 68, 68, 0.45)" : "rgba(245, 158, 11, 0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(monster.x, monster.y, monster.r + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = monster.state === "HUNTING" ? "#fca5a5" : "#fcd34d";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(monster.state === "HUNTING" ? "HEARD!" : "ALERT", monster.x, monster.y - monster.r - 10);
+    }
+
     ctx.fillStyle = monster.state === "HUNTING" ? "#ef4444" : monster.state === "ALERT" ? "#f59e0b" : "#7f1d1d";
     ctx.beginPath();
     ctx.arc(monster.x, monster.y, monster.r, 0, Math.PI * 2);
