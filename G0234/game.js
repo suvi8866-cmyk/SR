@@ -43,10 +43,10 @@
   ];
 
   const hazards = [
-    { x: 220, y: 220, w: 95, h: 65, type: "creak" },
-    { x: 410, y: 110, w: 90, h: 75, type: "glass" },
-    { x: 420, y: 370, w: 95, h: 75, type: "creak" },
-    { x: 605, y: 230, w: 80, h: 90, type: "glass" }
+    { x: 220, y: 220, w: 95, h: 65, type: "creak", active: true },
+    { x: 410, y: 110, w: 90, h: 75, type: "glass", active: false },
+    { x: 420, y: 370, w: 95, h: 75, type: "creak", active: false },
+    { x: 605, y: 230, w: 80, h: 90, type: "glass", active: false }
   ];
 
   const exitDoor = { x: 848, y: 245, w: 32, h: 70 };
@@ -57,6 +57,7 @@
   let ripples;
   let noiseLevel;
   let stepCooldown;
+  let firstInteractionDone;
 
   function resetGame() {
     player = {
@@ -90,6 +91,10 @@
     ripples = [];
     noiseLevel = 0;
     stepCooldown = 0;
+    firstInteractionDone = false;
+    hazards.forEach((h, idx) => {
+      h.active = idx === 0;
+    });
     updateHud();
   }
 
@@ -166,10 +171,11 @@
       const speed = sneaking ? player.sneakSpeed : player.walkSpeed;
       moveEntityWithWalls(player, ix * speed * dt, iy * speed * dt);
 
-      // Check floor hazards
+      // Check active floor hazards
       let inHazard = null;
       for (const h of hazards) {
         if (
+          h.active &&
           player.x > h.x && player.x < h.x + h.w &&
           player.y > h.y && player.y < h.y + h.h
         ) {
@@ -204,6 +210,12 @@
       if (!k.taken && Math.hypot(player.x - k.x, player.y - k.y) < player.r + k.r + 4) {
         k.taken = true;
         player.keys += 1;
+        if (!firstInteractionDone) {
+          firstInteractionDone = true;
+          hazards.forEach((h) => {
+            h.active = true;
+          });
+        }
         noiseLevel = Math.min(100, noiseLevel + 12);
         spawnRipple(k.x, k.y, 85, "#fde047");
       }
@@ -270,42 +282,51 @@
   }
 
   function draw() {
-    ctx.fillStyle = "#06080d";
+    // Silent Room background: muted slate floorboards
+    ctx.fillStyle = "#080b12";
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle floor grid
-    ctx.strokeStyle = "#0f141f";
+    ctx.strokeStyle = "#111724";
     ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 40) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < H; y += 40) {
+    for (let y = 0; y < H; y += 36) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
     }
+    for (let x = 0; x < W; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
 
-    // Floor hazards
+    // Floor hazards (inactive ones stay dimmed)
     for (const h of hazards) {
-      ctx.fillStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.16)" : "rgba(180, 100, 60, 0.18)";
+      if (!h.active) {
+        ctx.fillStyle = "rgba(71, 85, 105, 0.08)";
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+        ctx.strokeStyle = "rgba(71, 85, 105, 0.22)";
+        ctx.strokeRect(h.x, h.y, h.w, h.h);
+        continue;
+      }
+      ctx.fillStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.18)" : "rgba(180, 100, 60, 0.2)";
       ctx.fillRect(h.x, h.y, h.w, h.h);
-      ctx.strokeStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.45)" : "rgba(180, 100, 60, 0.45)";
+      ctx.strokeStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.55)" : "rgba(180, 100, 60, 0.55)";
       ctx.strokeRect(h.x, h.y, h.w, h.h);
     }
 
-    // Exit door
+    // Exit door (high-contrast usable object)
     ctx.fillStyle = player.keys >= 3 ? "#22c55e" : "#334155";
     ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
-    ctx.strokeStyle = "#94a3b8";
+    ctx.strokeStyle = player.keys >= 3 ? "#86efac" : "#94a3b8";
+    ctx.lineWidth = 2;
     ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
+    ctx.lineWidth = 1;
 
-    // Walls
-    ctx.fillStyle = "#1b2232";
-    ctx.strokeStyle = "#2d374e";
+    // Walls (low-contrast architectural framing)
+    ctx.fillStyle = "#161d2b";
+    ctx.strokeStyle = "#243044";
     for (const w of walls) {
       ctx.fillRect(w.x, w.y, w.w, w.h);
       ctx.strokeRect(w.x, w.y, w.w, w.h);
@@ -323,13 +344,31 @@
       ctx.restore();
     }
 
-    // Keys
+    // Keys (high-contrast usable objects)
     for (const k of collectibles) {
       if (k.taken) continue;
-      ctx.fillStyle = "#facc15";
+      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+      ctx.beginPath();
+      ctx.arc(k.x, k.y, k.r + 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#fde047";
       ctx.beginPath();
       ctx.arc(k.x, k.y, k.r, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // First-interaction hint (removed after first key is collected)
+    if (!firstInteractionDone && gameState === "playing") {
+      const firstKey = collectibles[0];
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(firstKey.x - 105, firstKey.y - 42, 210, 24);
+      ctx.strokeStyle = "#fde047";
+      ctx.strokeRect(firstKey.x - 105, firstKey.y - 42, 210, 24);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hold SHIFT to tiptoe & grab key", firstKey.x, firstKey.y - 26);
     }
 
     // Monster
