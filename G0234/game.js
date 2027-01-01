@@ -276,9 +276,9 @@
       exitDoor.state = (hovered || nearPlayer) ? "selected" : "idle";
     }
 
-    // Collect keys
+    // Collect keys (exact sprite bounds + state check to prevent double credit)
     for (const k of collectibles) {
-      if (!k.taken && Math.hypot(player.x - k.x, player.y - k.y) < player.r + k.r + 4) {
+      if (k.state !== "completed" && !k.taken && Math.hypot(player.x - k.x, player.y - k.y) <= player.r + k.r) {
         k.taken = true;
         k.state = "completed";
         if (!firstInteractionDone) {
@@ -289,12 +289,12 @@
         }
         player.keys += 1;
         noiseLevel = Math.min(100, noiseLevel + 12);
-        spawnRipple(k.x, k.y, 85, "#fde047");
+        emitSound(k.x, k.y, 85, "#fde047");
       }
     }
 
-    // Check exit door
-    if (player.keys >= 3 && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
+    // Check exit door (exact state check + sprite bounds)
+    if (gameState === "playing" && exitDoor.state !== "completed" && player.keys === 3 && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
       exitDoor.state = "completed";
       gameState = "won";
       showOverlay("ESCAPED", "You slipped past the listener into the night.", "PLAY AGAIN");
