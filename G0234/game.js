@@ -303,7 +303,7 @@
     if (gameState === "playing" && exitDoor.state !== "completed" && player.keys === 3 && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
       exitDoor.state = "completed";
       gameState = "won";
-      showOverlay("ESCAPED", "You slipped past the listener into the night.", "PLAY AGAIN");
+      showOverlay("ESCAPED", `You slipped past the listener in ${elapsedTime.toFixed(1)}s.`, "PLAY AGAIN");
       updateHud();
       return;
     }
@@ -344,7 +344,7 @@
     // Catch player
     if (Math.hypot(player.x - monster.x, player.y - monster.y) < player.r + monster.r - 2) {
       gameState = "lost";
-      showOverlay("CAUGHT", "It heard your footsteps in the dark.", "TRY AGAIN");
+      showOverlay("CAUGHT", `It heard your footsteps in the dark (${player.keys}/3 keys, ${elapsedTime.toFixed(1)}s).`, "TRY AGAIN");
     }
 
     // Update ripples
@@ -530,6 +530,10 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyR" && !e.repeat) {
+      startGame();
+      return;
+    }
     keysPressed.add(e.code);
   });
 
