@@ -42,14 +42,23 @@
     { x: 710, y: 310, w: 28, h: 170 }
   ];
 
-  const hazards = [
-    { x: 220, y: 220, w: 95, h: 65, type: "creak", active: true },
-    { x: 410, y: 110, w: 90, h: 75, type: "glass", active: false },
-    { x: 420, y: 370, w: 95, h: 75, type: "creak", active: false },
-    { x: 605, y: 230, w: 80, h: 90, type: "glass", active: false }
+  const hazardDefs = [
+    { x: 220, y: 220, w: 95, h: 65, type: "creak", shape: "rect", active: true },
+    { x: 410, y: 110, w: 90, h: 75, type: "glass", shape: "rect", active: false },
+    { x: 420, y: 370, w: 95, h: 75, type: "creak", shape: "rect", active: false },
+    { x: 605, y: 230, w: 80, h: 90, type: "glass", shape: "rect", active: false }
   ];
 
-  const exitDoor = { x: 848, y: 245, w: 32, h: 70 };
+  const keyDefs = [
+    { x: 270, y: 80, r: 9, shape: "circle" },
+    { x: 460, y: 490, r: 9, shape: "circle" },
+    { x: 640, y: 465, r: 9, shape: "circle" }
+  ];
+
+  const exitDoorDef = { x: 848, y: 245, w: 32, h: 70, shape: "rect" };
+
+  let hazards = [];
+  let exitDoor = {};
 
   let player;
   let monster;
@@ -82,19 +91,29 @@
       patrolAngle: 0
     };
 
-    collectibles = [
-      { x: 270, y: 80, r: 9, taken: false },
-      { x: 460, y: 490, r: 9, taken: false },
-      { x: 640, y: 465, r: 9, taken: false }
-    ];
+    hazards = hazardDefs.map((def) => ({
+      ...def,
+      state: "idle", // idle | selected | completed
+      resetValue: { ...def, state: "idle" }
+    }));
+
+    collectibles = keyDefs.map((def) => ({
+      ...def,
+      taken: false,
+      state: "idle", // idle | selected | completed
+      resetValue: { ...def, taken: false, state: "idle" }
+    }));
+
+    exitDoor = {
+      ...exitDoorDef,
+      state: "idle", // idle | selected | completed
+      resetValue: { ...exitDoorDef, state: "idle" }
+    };
 
     ripples = [];
     noiseLevel = 0;
     stepCooldown = 0;
     firstInteractionDone = false;
-    hazards.forEach((h, idx) => {
-      h.active = idx === 0;
-    });
     updateHud();
   }
 
@@ -205,17 +224,41 @@
     // Natural noise decay
     noiseLevel = Math.max(0, noiseLevel - 24 * dt);
 
+    // Update interactive object states (idle | selected | completed)
+    for (const h of hazards) {
+      if (h.state === "completed") continue;
+      const hovered = pointer.active && pointer.x >= h.x && pointer.x <= h.x + h.w && pointer.y >= h.y && pointer.y <= h.y + h.h;
+      h.state = hovered ? "selected" : "idle";
+    }
+
+    for (const k of collectibles) {
+      if (k.taken) {
+        k.state = "completed";
+        continue;
+      }
+      const hovered = pointer.active && Math.hypot(pointer.x - k.x, pointer.y - k.y) <= k.r + 6;
+      const nearPlayer = Math.hypot(player.x - k.x, player.y - k.y) <= player.r + k.r + 18;
+      k.state = (hovered || nearPlayer) ? "selected" : "idle";
+    }
+
+    if (exitDoor.state !== "completed") {
+      const hovered = pointer.active && pointer.x >= exitDoor.x && pointer.x <= exitDoor.x + exitDoor.w && pointer.y >= exitDoor.y && pointer.y <= exitDoor.y + exitDoor.h;
+      const nearPlayer = Math.hypot(player.x - (exitDoor.x + exitDoor.w / 2), player.y - (exitDoor.y + exitDoor.h / 2)) <= 55;
+      exitDoor.state = (hovered || nearPlayer) ? "selected" : "idle";
+    }
+
     // Collect keys
     for (const k of collectibles) {
       if (!k.taken && Math.hypot(player.x - k.x, player.y - k.y) < player.r + k.r + 4) {
         k.taken = true;
-        player.keys += 1;
+        k.state = "completed";
         if (!firstInteractionDone) {
           firstInteractionDone = true;
           hazards.forEach((h) => {
             h.active = true;
           });
         }
+        player.keys += 1;
         noiseLevel = Math.min(100, noiseLevel + 12);
         spawnRipple(k.x, k.y, 85, "#fde047");
       }
@@ -223,6 +266,7 @@
 
     // Check exit door
     if (player.keys >= 3 && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
+      exitDoor.state = "completed";
       gameState = "won";
       showOverlay("ESCAPED", "You slipped past the listener into the night.", "PLAY AGAIN");
       updateHud();
@@ -301,7 +345,7 @@
       ctx.stroke();
     }
 
-    // Floor hazards (inactive ones stay dimmed)
+    // Floor hazards (distinct idle, selected, completed states)
     for (const h of hazards) {
       if (!h.active) {
         ctx.fillStyle = "rgba(71, 85, 105, 0.08)";
@@ -310,17 +354,31 @@
         ctx.strokeRect(h.x, h.y, h.w, h.h);
         continue;
       }
-      ctx.fillStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.18)" : "rgba(180, 100, 60, 0.2)";
-      ctx.fillRect(h.x, h.y, h.w, h.h);
-      ctx.strokeStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.55)" : "rgba(180, 100, 60, 0.55)";
-      ctx.strokeRect(h.x, h.y, h.w, h.h);
+      if (h.state === "completed") {
+        ctx.fillStyle = "rgba(34, 197, 94, 0.14)";
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+        ctx.strokeStyle = "rgba(34, 197, 94, 0.45)";
+        ctx.strokeRect(h.x, h.y, h.w, h.h);
+      } else if (h.state === "selected") {
+        ctx.fillStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.28)" : "rgba(180, 100, 60, 0.3)";
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(h.x, h.y, h.w, h.h);
+        ctx.lineWidth = 1;
+      } else {
+        ctx.fillStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.18)" : "rgba(180, 100, 60, 0.2)";
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+        ctx.strokeStyle = h.type === "glass" ? "rgba(244, 162, 97, 0.55)" : "rgba(180, 100, 60, 0.55)";
+        ctx.strokeRect(h.x, h.y, h.w, h.h);
+      }
     }
 
-    // Exit door (high-contrast usable object)
-    ctx.fillStyle = player.keys >= 3 ? "#22c55e" : "#334155";
+    // Exit door (distinct idle, selected, completed states)
+    ctx.fillStyle = exitDoor.state === "completed" ? "#4ade80" : player.keys >= 3 ? "#22c55e" : "#334155";
     ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
-    ctx.strokeStyle = player.keys >= 3 ? "#86efac" : "#94a3b8";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = exitDoor.state === "selected" ? "#38bdf8" : player.keys >= 3 ? "#86efac" : "#94a3b8";
+    ctx.lineWidth = exitDoor.state === "selected" ? 3 : 2;
     ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
     ctx.lineWidth = 1;
 
@@ -344,18 +402,36 @@
       ctx.restore();
     }
 
-    // Keys (high-contrast usable objects)
+    // Keys (distinct idle, selected, completed states)
     for (const k of collectibles) {
-      if (k.taken) continue;
-      ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+      if (k.state === "completed") {
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(k.x, k.y, k.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        continue;
+      }
+
+      ctx.fillStyle = k.state === "selected" ? "rgba(56, 189, 248, 0.28)" : "rgba(250, 204, 21, 0.22)";
       ctx.beginPath();
       ctx.arc(k.x, k.y, k.r + 5, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "#fde047";
+      ctx.fillStyle = k.state === "selected" ? "#fef08a" : "#fde047";
       ctx.beginPath();
       ctx.arc(k.x, k.y, k.r, 0, Math.PI * 2);
       ctx.fill();
+
+      if (k.state === "selected") {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(k.x, k.y, k.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
     }
 
     // First-interaction hint (removed after first key is collected)
