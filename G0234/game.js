@@ -6,7 +6,9 @@
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayDesc = document.getElementById("overlayDesc");
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
+  const levelTagEl = document.getElementById("levelTag");
   const noiseFill = document.getElementById("noiseFill");
   const keysCountEl = document.getElementById("keysCount");
   const elapsedTimeEl = document.getElementById("elapsedTime");
@@ -39,31 +41,71 @@
   let lastTime = 0;
 
   // Level geometry: walls, creaky floor zones, glass shards, keys, exit door
-  const walls = [
-    { x: 160, y: 90, w: 28, h: 210 },
-    { x: 160, y: 370, w: 28, h: 110 },
-    { x: 350, y: 0, w: 28, h: 180 },
-    { x: 350, y: 260, w: 28, h: 210 },
-    { x: 540, y: 120, w: 28, h: 310 },
-    { x: 710, y: 0, w: 28, h: 220 },
-    { x: 710, y: 310, w: 28, h: 170 }
-  ];
+  const levelConfigs = {
+    1: {
+      timeLimit: null,
+      monsterSpeed: 75,
+      monsterChaseSpeed: 168,
+      monsterStart: { x: 640, y: 120 },
+      walls: [
+        { x: 160, y: 90, w: 28, h: 210 },
+        { x: 160, y: 370, w: 28, h: 110 },
+        { x: 350, y: 0, w: 28, h: 180 },
+        { x: 350, y: 260, w: 28, h: 210 },
+        { x: 540, y: 120, w: 28, h: 310 },
+        { x: 710, y: 0, w: 28, h: 220 },
+        { x: 710, y: 310, w: 28, h: 170 }
+      ],
+      shiftingWalls: [],
+      hazards: [
+        { x: 220, y: 220, w: 95, h: 65, type: "creak", shape: "rect", active: true },
+        { x: 410, y: 110, w: 90, h: 75, type: "glass", shape: "rect", active: false },
+        { x: 420, y: 370, w: 95, h: 75, type: "creak", shape: "rect", active: false },
+        { x: 605, y: 230, w: 80, h: 90, type: "glass", shape: "rect", active: false }
+      ],
+      keys: [
+        { x: 270, y: 80, r: 9, shape: "circle" },
+        { x: 460, y: 490, r: 9, shape: "circle" },
+        { x: 640, y: 465, r: 9, shape: "circle" }
+      ],
+      exitDoor: { x: 848, y: 245, w: 32, h: 70, shape: "rect" }
+    },
+    2: {
+      timeLimit: 45,
+      monsterSpeed: 95,
+      monsterChaseSpeed: 185,
+      monsterStart: { x: 520, y: 270 },
+      walls: [
+        { x: 150, y: 0, w: 28, h: 200 },
+        { x: 150, y: 320, w: 28, h: 220 },
+        { x: 470, y: 90, w: 28, h: 140 },
+        { x: 470, y: 310, w: 28, h: 140 },
+        { x: 740, y: 0, w: 28, h: 190 },
+        { x: 740, y: 350, w: 28, h: 190 }
+      ],
+      shiftingWalls: [
+        { baseX: 300, baseY: 110, w: 26, h: 150, axis: "y", range: 95, speed: 1.4, phase: 0 },
+        { baseX: 605, baseY: 220, w: 26, h: 160, axis: "y", range: 105, speed: 1.7, phase: Math.PI }
+      ],
+      hazards: [
+        { x: 210, y: 120, w: 75, h: 75, type: "glass", shape: "rect", active: true },
+        { x: 210, y: 350, w: 75, h: 75, type: "creak", shape: "rect", active: true },
+        { x: 370, y: 230, w: 80, h: 80, type: "glass", shape: "rect", active: true },
+        { x: 530, y: 100, w: 65, h: 85, type: "creak", shape: "rect", active: true },
+        { x: 655, y: 360, w: 75, h: 85, type: "glass", shape: "rect", active: true }
+      ],
+      keys: [
+        { x: 245, y: 65, r: 9, shape: "circle" },
+        { x: 410, y: 475, r: 9, shape: "circle" },
+        { x: 685, y: 80, r: 9, shape: "circle" }
+      ],
+      exitDoor: { x: 848, y: 235, w: 32, h: 70, shape: "rect" }
+    }
+  };
 
-  const hazardDefs = [
-    { x: 220, y: 220, w: 95, h: 65, type: "creak", shape: "rect", active: true },
-    { x: 410, y: 110, w: 90, h: 75, type: "glass", shape: "rect", active: false },
-    { x: 420, y: 370, w: 95, h: 75, type: "creak", shape: "rect", active: false },
-    { x: 605, y: 230, w: 80, h: 90, type: "glass", shape: "rect", active: false }
-  ];
-
-  const keyDefs = [
-    { x: 270, y: 80, r: 9, shape: "circle" },
-    { x: 460, y: 490, r: 9, shape: "circle" },
-    { x: 640, y: 465, r: 9, shape: "circle" }
-  ];
-
-  const exitDoorDef = { x: 848, y: 245, w: 32, h: 70, shape: "rect" };
-
+  let currentLevel = 1;
+  let walls = [];
+  let shiftingWalls = [];
   let hazards = [];
   let exitDoor = {};
 
@@ -75,8 +117,13 @@
   let stepCooldown;
   let firstInteractionDone;
   let elapsedTime;
+  let timeLeft;
+  let shiftTime;
 
   function resetGame() {
+    const cfg = levelConfigs[currentLevel];
+    clearHeldInputs();
+
     player = {
       x: 65,
       y: H / 2,
@@ -87,42 +134,52 @@
     };
 
     monster = {
-      x: 640,
-      y: 120,
+      x: cfg.monsterStart.x,
+      y: cfg.monsterStart.y,
       r: 18,
-      speed: 75,
-      chaseSpeed: 168,
+      speed: cfg.monsterSpeed,
+      chaseSpeed: cfg.monsterChaseSpeed,
       state: "DORMANT", // DORMANT | ALERT | HUNTING
-      targetX: 640,
-      targetY: 120,
+      targetX: cfg.monsterStart.x,
+      targetY: cfg.monsterStart.y,
       alertTimer: 0,
       patrolAngle: 0
     };
 
-    hazards = hazardDefs.map((def) => ({
+    walls = cfg.walls.map((w) => ({ ...w }));
+    shiftingWalls = cfg.shiftingWalls.map((sw) => ({
+      ...sw,
+      x: sw.baseX,
+      y: sw.baseY
+    }));
+
+    hazards = cfg.hazards.map((def) => ({
       ...def,
-      state: "idle", // idle | selected | completed
+      state: "idle",
       resetValue: { ...def, state: "idle" }
     }));
 
-    collectibles = keyDefs.map((def) => ({
+    collectibles = cfg.keys.map((def) => ({
       ...def,
       taken: false,
-      state: "idle", // idle | selected | completed
+      state: "idle",
       resetValue: { ...def, taken: false, state: "idle" }
     }));
 
     exitDoor = {
-      ...exitDoorDef,
-      state: "idle", // idle | selected | completed
-      resetValue: { ...exitDoorDef, state: "idle" }
+      ...cfg.exitDoor,
+      state: "idle",
+      resetValue: { ...cfg.exitDoor, state: "idle" }
     };
 
     ripples = [];
     noiseLevel = 0;
     stepCooldown = 0;
-    firstInteractionDone = false;
+    firstInteractionDone = currentLevel !== 1;
     elapsedTime = 0;
+    timeLeft = cfg.timeLimit;
+    shiftTime = 0;
+    nextBtn.classList.add("hidden");
     updateHud();
   }
 
@@ -151,8 +208,9 @@
   }
 
   function moveEntityWithWalls(ent, dx, dy) {
+    const allWalls = walls.concat(shiftingWalls);
     ent.x = Math.max(ent.r, Math.min(W - ent.r, ent.x + dx));
-    for (const w of walls) {
+    for (const w of allWalls) {
       if (circleRectCollide(ent.x, ent.y, ent.r, w)) {
         ent.x -= dx;
         break;
@@ -160,7 +218,7 @@
     }
 
     ent.y = Math.max(ent.r, Math.min(H - ent.r, ent.y + dy));
-    for (const w of walls) {
+    for (const w of allWalls) {
       if (circleRectCollide(ent.x, ent.y, ent.r, w)) {
         ent.y -= dy;
         break;
@@ -169,9 +227,11 @@
   }
 
   function updateHud() {
+    levelTagEl.textContent = `G0234 • LVL ${currentLevel}`;
     noiseFill.style.width = `${Math.min(100, Math.round(noiseLevel))}%`;
     keysCountEl.textContent = `${player.keys} / 3`;
-    elapsedTimeEl.textContent = `${elapsedTime.toFixed(1)}s`;
+    const displayTime = timeLeft !== null ? Math.max(0, timeLeft) : elapsedTime;
+    elapsedTimeEl.textContent = `${displayTime.toFixed(1)}s`;
     threatStateEl.textContent = monster.state;
     threatStateEl.className = "value " + (
       monster.state === "HUNTING" ? "hunt" :
@@ -196,6 +256,28 @@
     if (gameState !== "playing") return;
 
     elapsedTime += dt;
+    shiftTime += dt;
+
+    // Update shifting stage geometry (Level 2)
+    for (const sw of shiftingWalls) {
+      const offset = Math.sin(shiftTime * sw.speed + sw.phase) * sw.range;
+      if (sw.axis === "y") {
+        sw.y = sw.baseY + offset;
+      } else {
+        sw.x = sw.baseX + offset;
+      }
+    }
+
+    if (timeLeft !== null) {
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        gameState = "lost";
+        showOverlay("TIME'S UP", `The silent room locked down (${player.keys}/3 keys).`, "TRY AGAIN");
+        updateHud();
+        return;
+      }
+    }
 
     let ix = 0;
     let iy = 0;
@@ -303,7 +385,12 @@
     if (gameState === "playing" && exitDoor.state !== "completed" && player.keys === 3 && circleRectCollide(player.x, player.y, player.r, exitDoor)) {
       exitDoor.state = "completed";
       gameState = "won";
-      showOverlay("ESCAPED", `You slipped past the listener in ${elapsedTime.toFixed(1)}s.`, "PLAY AGAIN");
+      if (currentLevel === 1) {
+        nextBtn.classList.remove("hidden");
+        showOverlay("ESCAPED", `Level 1 cleared in ${elapsedTime.toFixed(1)}s. Ready for shifting geometry?`, "REPLAY LVL 1");
+      } else {
+        showOverlay("MASTERED", `Level 2 cleared with ${timeLeft.toFixed(1)}s remaining!`, "PLAY AGAIN");
+      }
       updateHud();
       return;
     }
@@ -417,12 +504,19 @@
     ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
     ctx.lineWidth = 1;
 
-    // Walls (low-contrast architectural framing)
+    // Walls (low-contrast architectural framing) + shifting walls
     ctx.fillStyle = "#161d2b";
     ctx.strokeStyle = "#243044";
     for (const w of walls) {
       ctx.fillRect(w.x, w.y, w.w, w.h);
       ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#38bdf8";
+    for (const sw of shiftingWalls) {
+      ctx.fillRect(sw.x, sw.y, sw.w, sw.h);
+      ctx.strokeRect(sw.x, sw.y, sw.w, sw.h);
     }
 
     // Sound ripples
@@ -571,6 +665,10 @@
   window.addEventListener("blur", clearHeldInputs);
 
   startBtn.addEventListener("click", startGame);
+  nextBtn.addEventListener("click", () => {
+    currentLevel = 2;
+    startGame();
+  });
   retryBtn.addEventListener("click", startGame);
 
   resetGame();

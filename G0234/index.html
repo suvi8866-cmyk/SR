@@ -9,7 +9,7 @@
 <body>
   <div class="game-shell">
     <header class="hud-bar">
-      <div class="hud-title">HUSH <span class="tag">G0234</span></div>
+      <div class="hud-title">HUSH <span id="levelTag" class="tag">G0234 • LVL 1</span></div>
       <div class="hud-stats">
         <div class="stat">
           <span class="label">NOISE</span>
@@ -46,7 +46,10 @@
             <li><kbd>Shift</kbd> or <kbd>Right-Click</kbd> — Tiptoe (silent, slower)</li>
             <li>Avoid creaky floorboards &amp; glass shards</li>
           </ul>
-          <button id="startBtn" type="button">START GAME</button>
+          <div class="overlay-actions">
+            <button id="startBtn" type="button">START GAME</button>
+            <button id="nextBtn" type="button" class="hidden">NEXT LEVEL</button>
+          </div>
         </div>
       </div>
     </main>

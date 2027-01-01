@@ -207,6 +207,33 @@ kbd {
   transform: scale(0.98);
 }
 
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+#nextBtn {
+  background: #15803d;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+#nextBtn:hover {
+  background: #16a34a;
+}
+
+.hidden {
+  display: none !important;
+}
+
 .footer-bar {
   width: 100%;
   flex-shrink: 0;
