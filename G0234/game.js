@@ -14,7 +14,13 @@
   const W = canvas.width;
   const H = canvas.height;
 
-  const pointer = { x: W / 2, y: H / 2, active: false };
+  const pointer = { x: W / 2, y: H / 2, active: false, down: false, tiptoe: false };
+
+  function clearHeldInputs() {
+    keysPressed.clear();
+    pointer.down = false;
+    pointer.tiptoe = false;
+  }
 
   function mapPointerToCanvas(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -117,6 +123,18 @@
     updateHud();
   }
 
+  function emitSound(x, y, maxR, color) {
+    spawnRipple(x, y, maxR, color);
+    // Check whether the emitted sound reaches the listener even outside its sight
+    const distToListener = Math.hypot(x - monster.x, y - monster.y);
+    if (distToListener <= maxR + monster.r) {
+      monster.state = "HUNTING";
+      monster.targetX = x;
+      monster.targetY = y;
+      monster.alertTimer = 2.8;
+    }
+  }
+
   function spawnRipple(x, y, maxR, color) {
     ripples.push({ x, y, r: 6, maxR, alpha: 0.85, color });
   }
@@ -180,14 +198,25 @@
     if (keysPressed.has("KeyA") || keysPressed.has("ArrowLeft")) ix -= 1;
     if (keysPressed.has("KeyD") || keysPressed.has("ArrowRight")) ix += 1;
 
+    // Map pointer hold to the exact same movement action when keyboard isn't pressed
+    if (ix === 0 && iy === 0 && pointer.down) {
+      const pdx = pointer.x - player.x;
+      const pdy = pointer.y - player.y;
+      if (Math.hypot(pdx, pdy) > 6) {
+        ix = pdx;
+        iy = pdy;
+      }
+    }
+
     const moving = ix !== 0 || iy !== 0;
-    const sneaking = keysPressed.has("ShiftLeft") || keysPressed.has("ShiftRight");
+    const sneaking = keysPressed.has("ShiftLeft") || keysPressed.has("ShiftRight") || pointer.tiptoe;
 
     if (moving) {
       const len = Math.hypot(ix, iy);
       ix /= len;
       iy /= len;
       const speed = sneaking ? player.sneakSpeed : player.walkSpeed;
+      const speedRatio = speed / player.walkSpeed;
       moveEntityWithWalls(player, ix * speed * dt, iy * speed * dt);
 
       // Check active floor hazards
@@ -206,17 +235,17 @@
       stepCooldown -= dt;
       if (stepCooldown <= 0) {
         if (inHazard) {
-          const boost = sneaking ? 18 : 42;
+          const boost = Math.round(42 * speedRatio);
           noiseLevel = Math.min(100, noiseLevel + boost);
-          spawnRipple(player.x, player.y, sneaking ? 75 : 175, inHazard.type === "glass" ? "#f4a261" : "#e76f51");
+          emitSound(player.x, player.y, Math.round(175 * speedRatio), inHazard.type === "glass" ? "#f4a261" : "#e76f51");
           stepCooldown = sneaking ? 0.36 : 0.22;
-        } else if (!sneaking) {
-          noiseLevel = Math.min(100, noiseLevel + 16);
-          spawnRipple(player.x, player.y, 95, "#7dd3fc");
-          stepCooldown = 0.26;
         } else {
-          noiseLevel = Math.min(100, noiseLevel + 2);
-          stepCooldown = 0.4;
+          const boost = sneaking ? Math.round(4 * speedRatio) : Math.round(16 * speedRatio);
+          noiseLevel = Math.min(100, noiseLevel + boost);
+          if (!sneaking) {
+            emitSound(player.x, player.y, Math.round(95 * speedRatio), "#7dd3fc");
+          }
+          stepCooldown = sneaking ? 0.4 : 0.26;
         }
       }
     }
@@ -486,6 +515,22 @@
     keysPressed.delete(e.code);
   });
 
+  canvas.addEventListener("pointerdown", (e) => {
+    const pt = mapPointerToCanvas(e.clientX, e.clientY);
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    pointer.active = true;
+    pointer.down = true;
+    pointer.tiptoe = e.button === 2 || e.shiftKey;
+  });
+
+  window.addEventListener("pointerup", () => {
+    pointer.down = false;
+    pointer.tiptoe = false;
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
   canvas.addEventListener("pointermove", (e) => {
     const pt = mapPointerToCanvas(e.clientX, e.clientY);
     pointer.x = pt.x;
@@ -496,6 +541,8 @@
   canvas.addEventListener("pointerleave", () => {
     pointer.active = false;
   });
+
+  window.addEventListener("blur", clearHeldInputs);
 
   startBtn.addEventListener("click", startGame);
   retryBtn.addEventListener("click", startGame);
